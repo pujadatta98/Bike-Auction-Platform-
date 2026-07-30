@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      String   @default("BUYER") // BUYER | ADMIN
+  balance   Float    @default(50000.0) // Mock bidding credit limit / wallet
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  bids         Bid[]
+  wonAuctions  Auction[]   @relation("AuctionWinner")
+  watchlists   Watchlist[]
+  auditLogs    AuditLog[]
+}
+
+model Auction {
+  id                      String   @id @default(uuid())
+  title                   String
+  make                    String
+  model                   String
+  year                    Int
+  engineCc                Int
+  mileage                 Int
+  conditionScore          Float    @default(9.0) // Out of 10
+  vin                     String?
+  description             String
+  imageUrl                String
+  imagesJson              String   @default("[]") // Array of image URLs
+  startingPrice           Float
+  currentPrice            Float
+  reservePrice            Float
+  minBidIncrement         Float    @default(100.0)
+  status                  String   @default("LIVE") // DRAFT, SCHEDULED, LIVE, ENDED, CANCELLED
+  startTime               DateTime
+  endTime                 DateTime
+  isReserveMet            Boolean  @default(false)
+  antiSnipeExtensionsCount Int     @default(0)
+  winnerId                String?
+  winner                  User?    @relation("AuctionWinner", fields: [winnerId], references: [id])
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  bids       Bid[]
+  watchlists Watchlist[]
+}
+
+model Bid {
+  id        String   @id @default(uuid())
+  auctionId String
+  auction   Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  buyerId   String
+  buyer     User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  amount    Float
+  createdAt DateTime @default(now())
+
+  @@index([auctionId])
+  @@index([buyerId])
+}
+
+model Watchlist {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  auctionId String
+  auction   Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, auctionId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  action      String   // BID_PLACED, AUCTION_CREATED, AUCTION_EXTENDED, AUCTION_ENDED, etc.
+  entityType  String   // AUCTION, BID, USER
+  entityId    String
+  actorId     String?
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  detailsJson String   @default("{}")
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+}
